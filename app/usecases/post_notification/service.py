@@ -52,6 +52,7 @@ class PostNotificationService:
         """Returns the saved history row, or None when the post is skipped or not SELL/BUY/RENT/INVEST."""
         if not self.settings.matching_enabled:
             return None
+        post = self._from_store(post)
         existing = self.store.get_by_post(post.post_id)
         if existing and existing.status == NotificationStatus.NOTIFIED:
             return existing
@@ -71,7 +72,7 @@ class PostNotificationService:
             post_id=post.post_id,
             user_id=post.author_id,
             category=reading.category,
-            status=NotificationStatus.NO_MATCH,
+            status=NotificationStatus.PROCESSING,
             post_title=post.title,
             post_message=post.content,
             city=city,
@@ -82,7 +83,19 @@ class PostNotificationService:
             push_message=draft.push_message,
             created_at=self.clock.now(),
         )
+        if not self.store.claim(record):
+            return self.store.get_by_post(post.post_id)
+        try:
+            return self._notify(record, reading, post, city, locality, pin, place, draft)
+        except Exception:
+            record.status = NotificationStatus.FAILED
+            record.reason = "notification failed"
+            self.store.save(record)
+            raise
+
+    def _notify(self, record, reading, post, city, locality, pin, place, draft) -> NotificationHistory:
         if not city and pin is None:
+            record.status = NotificationStatus.NO_MATCH
             record.reason = "no city or locality found in the post"
             self.store.save(record)
             return record
@@ -98,6 +111,7 @@ class PostNotificationService:
             daily_limit=self.settings.daily_lead_limit,
         )
         if not matches:
+            record.status = NotificationStatus.NO_MATCH
             record.reason = f"no agents or builders found near {place or city}"
             self.store.save(record)
             return record
@@ -113,13 +127,13 @@ class PostNotificationService:
             )
             if pro.email and (pro.email_verified or not self.settings.verified_email_only):
                 recipient.email_sent = self._safe(
-                    lambda: self.notifier.send_email(
-                        to_email=pro.email, subject=draft.subject, text=draft.text, html=draft.html
+                    lambda email=pro.email: self.notifier.send_email(
+                        to_email=email, subject=draft.subject, text=draft.text, html=draft.html
                     )
                 )
             recipient.push_sent = self._safe(
-                lambda: self.notifier.send_push(
-                    user_id=pro.user_id,
+                lambda user_id=pro.user_id: self.notifier.send_push(
+                    user_id=user_id,
                     title=title,
                     message=draft.push_message,
                     post_id=post.post_id,
@@ -131,8 +145,28 @@ class PostNotificationService:
         self.store.save(record)
         return record
 
+    def _from_store(self, post: PostSnapshot) -> PostSnapshot:
+        stored = self.directory.post_record(post.post_id)
+        if not stored:
+            return post
+        return PostSnapshot(
+            post_id=post.post_id,
+            author_id=stored.author_id or post.author_id,
+            title=post.title or stored.title,
+            content=post.content or stored.content,
+            post_type=stored.post_type or post.post_type,
+            visibility=stored.visibility,
+            status=stored.status,
+            is_anonymous=stored.is_anonymous,
+            is_auto_generated=stored.is_auto_generated or post.is_auto_generated,
+            location_label=post.location_label,
+        )
+
     def _skip_reason(self, post: PostSnapshot) -> Optional[str]:
-        if (post.status or "").upper() not in {"PUBLISHED", "ACTIVE"}:
+        status = (post.status or "").upper()
+        if status in {"DELETED", "ARCHIVED"}:
+            return "deleted"
+        if status not in {"PUBLISHED", "ACTIVE"}:
             return "not published"
         if (post.visibility or "").upper() != "PUBLIC":
             return "not public"

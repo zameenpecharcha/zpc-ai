@@ -14,6 +14,7 @@ class ProfessionalRole(str, Enum):
 
 
 class NotificationStatus(str, Enum):
+    PROCESSING = "PROCESSING"
     NOTIFIED = "NOTIFIED"
     NO_MATCH = "NO_MATCH"
     FAILED = "FAILED"

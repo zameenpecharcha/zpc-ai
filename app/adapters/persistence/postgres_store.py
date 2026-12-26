@@ -51,6 +51,32 @@ class PostgresHistoryStore:
                 if statement.strip():
                     conn.execute(text(statement))
 
+    def claim(self, record: NotificationHistory) -> bool:
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    INSERT INTO zpc_ai.post_notification_history ({_COLUMNS})
+                    VALUES (:post_id, :user_id, :post_title, :post_message, :category, :city, :locality,
+                            :summary, :email_subject, :email_body, :push_message, :recipient_count,
+                            :emails_sent, :recipient_emails, CAST(:recipients AS jsonb), :status, :reason,
+                            COALESCE(:created_at, NOW()))
+                    ON CONFLICT (post_id) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        reason = EXCLUDED.reason,
+                        created_at = EXCLUDED.created_at
+                    WHERE zpc_ai.post_notification_history.status IN ('NO_MATCH', 'FAILED')
+                       OR (
+                            zpc_ai.post_notification_history.status = 'PROCESSING'
+                            AND zpc_ai.post_notification_history.created_at < NOW() - INTERVAL '10 minutes'
+                       )
+                    RETURNING post_id
+                    """
+                ),
+                self._params(record),
+            ).first()
+        return row is not None
+
     def save(self, record: NotificationHistory) -> None:
         with self._engine.begin() as conn:
             conn.execute(
@@ -77,26 +103,7 @@ class PostgresHistoryStore:
                         reason = EXCLUDED.reason
                     """
                 ),
-                {
-                    "post_id": record.post_id,
-                    "user_id": record.user_id,
-                    "post_title": record.post_title,
-                    "post_message": record.post_message,
-                    "category": record.category.value,
-                    "city": record.city,
-                    "locality": record.locality,
-                    "summary": record.summary,
-                    "email_subject": record.email_subject,
-                    "email_body": record.email_body,
-                    "push_message": record.push_message,
-                    "recipient_count": record.recipient_count,
-                    "emails_sent": record.emails_sent,
-                    "recipient_emails": record.recipient_emails,
-                    "recipients": json.dumps([item.to_dict() for item in record.recipients], ensure_ascii=False),
-                    "status": record.status.value,
-                    "reason": record.reason,
-                    "created_at": record.created_at,
-                },
+                self._params(record),
             )
 
     def get_by_post(self, post_id: str) -> Optional[NotificationHistory]:
@@ -134,3 +141,26 @@ class PostgresHistoryStore:
                 {"start": start, "end": start + timedelta(days=1)},
             ).fetchall()
         return {row[0]: int(row[1]) for row in rows}
+
+    @staticmethod
+    def _params(record: NotificationHistory) -> Dict[str, Any]:
+        return {
+            "post_id": record.post_id,
+            "user_id": record.user_id,
+            "post_title": record.post_title,
+            "post_message": record.post_message,
+            "category": record.category.value,
+            "city": record.city,
+            "locality": record.locality,
+            "summary": record.summary,
+            "email_subject": record.email_subject,
+            "email_body": record.email_body,
+            "push_message": record.push_message,
+            "recipient_count": record.recipient_count,
+            "emails_sent": record.emails_sent,
+            "recipient_emails": record.recipient_emails,
+            "recipients": json.dumps([item.to_dict() for item in record.recipients], ensure_ascii=False),
+            "status": record.status.value,
+            "reason": record.reason,
+            "created_at": record.created_at,
+        }

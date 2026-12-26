@@ -14,11 +14,20 @@ from app.settings import load_settings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("zpc.ai")
+_LOCAL_ENVS = {"local", "dev", "development", "test"}
+
+
+def _reject_default_tokens(settings) -> None:
+    if (settings.env or "").lower() in _LOCAL_ENVS:
+        return
+    if settings.admin_token in {"", "change-me"} or settings.internal_service_token in {"", "change-me"}:
+        raise RuntimeError("Set ZPC_AI_ADMIN_TOKEN and INTERNAL_SERVICE_TOKEN before starting outside local/dev")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     container = build_container()
+    _reject_default_tokens(container.settings)
     app.state.container = container
     consumer = PostEventConsumer(container.settings, container.service)
     consumer.start()

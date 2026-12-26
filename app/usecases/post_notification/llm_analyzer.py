@@ -21,9 +21,11 @@ def _clean(value: Any) -> Optional[str]:
 
 def reading_from_llm(data: Dict[str, Any], fallback: PostReading) -> PostReading:
     raw = (_clean(data.get("category")) or "").upper()
-    category = PostCategory(raw) if raw in PostCategory.__members__ else None
-    if category is None:
+    if raw in {"", "NONE", "NULL"}:
         return PostReading(category=None, source="llm")
+    if raw not in PostCategory.__members__:
+        return fallback
+    category = PostCategory(raw)
     try:
         bhk = int(data["bhk"]) if _clean(data.get("bhk")) else None
     except (TypeError, ValueError):

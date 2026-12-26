@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-_PHONE = re.compile(r"(?:\+91[\s-]?)?[6-9]\d{9}|\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b")
+_PHONE = re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)|\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b")
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _FLAT = re.compile(
     r"\b(?:flat|flt|apartment|apt|unit|door|house)\s*(?:no\.?|number|#)\s*[A-Z]?\s*-?\s*\d{1,5}[A-Z]?\b",

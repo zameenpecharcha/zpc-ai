@@ -64,6 +64,15 @@ PLACES: List[Tuple[str, str, float, float]] = [
     ("Sector 62", "Gurugram", 28.4080, 77.0420),
 ]
 
+CITY_ALIASES: Dict[str, str] = {
+    "bangalore": "Bengaluru",
+    "bombay": "Mumbai",
+    "madras": "Chennai",
+    "gurgaon": "Gurugram",
+    "new delhi": "Delhi",
+    "secunderabad": "Hyderabad",
+}
+
 CITY_CENTERS: Dict[str, Tuple[float, float]] = {
     "Hyderabad": (17.3850, 78.4867),
     "Mumbai": (19.0760, 72.8777),

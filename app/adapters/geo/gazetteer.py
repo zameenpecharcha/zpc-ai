@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import Dict, List, Optional
 
-from app.adapters.geo.gazetteer_data import ALIASES, CITY_CENTERS, PLACES
+from app.adapters.geo.gazetteer_data import ALIASES, CITY_ALIASES, CITY_CENTERS, PLACES
 from app.core.geo import GeoPoint
 from app.ports.geocoder import GeocodeCandidate, GeocodeResult
 
@@ -17,6 +17,8 @@ class GazetteerGeocoder:
     def __init__(self) -> None:
         self._by_locality: Dict[str, List[GeocodeCandidate]] = defaultdict(list)
         self._cities = {_norm(city): city for city in CITY_CENTERS}
+        for alias, city in CITY_ALIASES.items():
+            self._cities[_norm(alias)] = city
         for locality, city, lat, lng in PLACES:
             candidate = GeocodeCandidate(
                 locality=locality,
@@ -34,6 +36,12 @@ class GazetteerGeocoder:
         names = {item.locality for group in self._by_locality.values() for item in group}
         names.update(ALIASES.keys())
         return sorted(names, key=len, reverse=True)
+
+    def canonical_city(self, city: Optional[str]) -> str:
+        key = _norm(city or "")
+        if not key:
+            return ""
+        return self._cities.get(key, (city or "").strip())
 
     def find_place_in_text(self, text: str) -> Optional[str]:
         blob = _norm(text)
@@ -53,19 +61,23 @@ class GazetteerGeocoder:
         if not raw:
             return GeocodeResult(failed=True, reason="empty place")
         locality_part, city_part = raw, city
-        if "," in raw and not city:
+        if "," in raw:
             left, right = raw.split(",", 1)
-            locality_part, city_part = left.strip(), right.strip()
+            locality_part = left.strip() or raw
+            city_part = (city or "").strip() or right.strip()
         key = _norm(ALIASES.get(_norm(locality_part), locality_part))
         matches = list(self._by_locality.get(key) or [])
-        if not matches and _norm(locality_part) in self._cities:
-            city_name = self._cities[_norm(locality_part)]
-            lat, lng = CITY_CENTERS[city_name]
-            candidate = GeocodeCandidate(locality=city_name, city=city_name, point=GeoPoint(lat, lng), label=city_name)
+        city_name = self.canonical_city(locality_part)
+        if not matches and _norm(city_name) in {_norm(name) for name in CITY_CENTERS}:
+            canonical = self._cities[_norm(city_name)]
+            lat, lng = CITY_CENTERS[canonical]
+            candidate = GeocodeCandidate(
+                locality=canonical, city=canonical, point=GeoPoint(lat, lng), label=canonical
+            )
             return GeocodeResult(resolved=candidate)
         if city_part:
-            city_key = _norm(city_part)
-            matches = [item for item in matches if _norm(item.city) == city_key]
+            wanted = _norm(self.canonical_city(city_part) or city_part)
+            matches = [item for item in matches if _norm(item.city) == wanted]
             if not matches:
                 return GeocodeResult(failed=True, reason="place not found in that city")
         if not matches:

@@ -20,6 +20,7 @@ class PostEventConsumer:
         self._service = service
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
+        self._consumer = None
 
     def start(self) -> None:
         if not self._settings.kafka_enabled:
@@ -30,6 +31,12 @@ class PostEventConsumer:
 
     def stop(self) -> None:
         self._stop.set()
+        consumer = self._consumer
+        if consumer is not None:
+            try:
+                consumer.close()
+            except Exception:
+                logger.exception("Kafka consumer failed to close")
 
     def _run(self) -> None:
         try:
@@ -45,29 +52,42 @@ class PostEventConsumer:
                 ],
                 group_id=self._settings.kafka_group_id,
                 security_protocol=self._settings.kafka_security_protocol,
-                enable_auto_commit=True,
-                auto_offset_reset="latest",
+                enable_auto_commit=False,
+                auto_offset_reset="earliest",
                 value_deserializer=lambda raw: json.loads(raw.decode("utf-8")),
             )
+            self._consumer = consumer
         except Exception:
             logger.exception("Kafka consumer failed to start")
             return
         logger.info("Listening for post events on %s", self._settings.kafka_post_events_topic)
         while not self._stop.is_set():
-            records = consumer.poll(timeout_ms=1000)
+            try:
+                records = consumer.poll(timeout_ms=1000)
+            except Exception:
+                if self._stop.is_set():
+                    return
+                logger.exception("Kafka poll failed")
+                continue
             for batch in records.values():
                 for message in batch:
-                    self._handle(message.value)
+                    if self._handle(message.value):
+                        try:
+                            consumer.commit()
+                        except Exception:
+                            logger.exception("Kafka commit failed")
 
-    def _handle(self, event: dict) -> None:
+    def _handle(self, event: dict) -> bool:
         event_type = str((event or {}).get("eventType") or "").upper()
         if not self._service.handles_event(event_type):
-            return
+            return True
         post = post_from_event(event or {})
         if not post:
             logger.warning("Skipping post event with missing id or author")
-            return
+            return True
         try:
             asyncio.run(self._service.handle_post(post))
+            return True
         except Exception:
             logger.exception("Notification failed for post %s; the post itself is unaffected", post.post_id)
+            return False

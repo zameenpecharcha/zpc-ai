@@ -6,7 +6,14 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from app.core.geo import GeoPoint, haversine_km
 from app.domain.models import Professional
 
-_CITY_ALIASES = {"bangalore": "bengaluru", "bombay": "mumbai", "madras": "chennai", "secunderabad": "hyderabad"}
+_CITY_ALIASES = {
+    "bangalore": "bengaluru",
+    "bombay": "mumbai",
+    "madras": "chennai",
+    "secunderabad": "hyderabad",
+    "gurgaon": "gurugram",
+    "new delhi": "delhi",
+}
 
 
 def normalize_city(city: Optional[str]) -> str:

@@ -64,7 +64,7 @@ class KafkaPushNotifier:
             },
         }
         try:
-            producer.send(self._settings.kafka_user_events_topic, key=user_id, value=event)
+            producer.send(self._settings.kafka_user_events_topic, key=user_id, value=event).get(timeout=10)
             return True
         except Exception:
             logger.exception("Push event publish failed for %s", user_id)

@@ -5,7 +5,8 @@ from collections import Counter
 from datetime import date
 from typing import Dict, Iterable, List, Optional, Set
 
-from app.domain.models import NotificationHistory, Professional
+from app.domain.enums import NotificationStatus
+from app.domain.models import NotificationHistory, PostSnapshot, Professional
 
 
 class MemoryHistoryStore:
@@ -15,11 +16,22 @@ class MemoryHistoryStore:
     def save(self, record: NotificationHistory) -> None:
         self.records[record.post_id] = record
 
+    def claim(self, record: NotificationHistory) -> bool:
+        existing = self.records.get(record.post_id)
+        if existing and existing.status in {NotificationStatus.NOTIFIED, NotificationStatus.PROCESSING}:
+            return False
+        self.records[record.post_id] = record
+        return True
+
     def get_by_post(self, post_id: str) -> Optional[NotificationHistory]:
         return self.records.get(post_id)
 
     def list_recent(self, limit: int = 50) -> List[NotificationHistory]:
-        items = sorted(self.records.values(), key=lambda item: item.created_at or 0, reverse=True)
+        items = sorted(
+            self.records.values(),
+            key=lambda item: item.created_at.timestamp() if item.created_at else 0,
+            reverse=True,
+        )
         return items[:limit]
 
     def leads_on(self, day: date) -> Dict[str, int]:
@@ -40,3 +52,6 @@ class MemoryDirectory:
 
     def is_auto_generated(self, post_id: str) -> bool:
         return post_id in self.auto_post_ids
+
+    def post_record(self, post_id: str) -> Optional[PostSnapshot]:
+        return None

@@ -30,8 +30,6 @@ AI services for Zameen Pe Charcha. The first use case tells nearby agents and bu
 | `status` | `NOTIFIED`, or `NO_MATCH` with `reason` |
 | `created_at` | When it ran |
 
-`migrations/drop_old_zpc_ai_tables.sql` removes the nine tables from the earlier design.
-
 ## Run
 
 ```

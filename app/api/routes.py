@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
@@ -15,7 +16,9 @@ def _container(request: Request):
 
 
 def _require(token: Optional[str], expected: str, label: str) -> None:
-    if not token or token != expected:
+    given = (token or "").encode("utf-8")
+    want = (expected or "").encode("utf-8")
+    if not given or not want or len(given) != len(want) or not hmac.compare_digest(given, want):
         raise HTTPException(status_code=403, detail=f"{label} token required")
 
 
