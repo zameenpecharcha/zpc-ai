@@ -78,8 +78,8 @@ class Settings:
     llm_timeout_seconds: float = 30.0
     ola_maps_api_key: Optional[str] = None
     ola_maps_base_url: str = "https://api.olamaps.io"
-    admin_token: str = "change-me"
-    internal_service_token: str = "change-me"
+    admin_token: str = ""
+    internal_service_token: str = ""
     mail_enabled: bool = False
     smtp_server: Optional[str] = None
     smtp_port: int = 587
@@ -128,8 +128,8 @@ def load_settings() -> Settings:
         llm_timeout_seconds=max(5.0, _env_float("ZPC_AI_LLM_TIMEOUT_SECONDS", 30.0)),
         ola_maps_api_key=_env("OLA_MAPS_API_KEY"),
         ola_maps_base_url=(_env("OLA_MAPS_BASE_URL") or "https://api.olamaps.io").rstrip("/"),
-        admin_token=_env("ZPC_AI_ADMIN_TOKEN") or "change-me",
-        internal_service_token=_env("INTERNAL_SERVICE_TOKEN") or "change-me",
+        admin_token=_env("ZPC_AI_ADMIN_TOKEN") or "",
+        internal_service_token=_env("INTERNAL_SERVICE_TOKEN") or "",
         mail_enabled=_env_bool("MAIL_ENABLED", False),
         smtp_server=_env("SMTP_SERVER"),
         smtp_port=_env_int("SMTP_PORT", 587),
