@@ -47,6 +47,7 @@ Tests: `pytest`
 
 | Method | Path | Auth |
 | --- | --- | --- |
+| POST | `/api/v1/posts` | Member `Authorization: Bearer`. Process a post the signed-in `USER` just created. |
 | POST | `/api/v1/internal/posts` | `X-Internal-Token`. Process a saved post. |
 | GET | `/api/v1/admin/post-notifications?limit=50` | `X-Admin-Token`. Latest history rows. |
 | GET | `/api/v1/admin/post-notifications/{post_id}` | `X-Admin-Token`. History for one post. |

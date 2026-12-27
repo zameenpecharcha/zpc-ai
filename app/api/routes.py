@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.api.schemas import PostIngestRequest
+from app.auth import member_from_authorization
 from app.domain.models import PostSnapshot
 
 router = APIRouter()
@@ -30,6 +31,28 @@ async def ingest_post(body: PostIngestRequest, request: Request, x_internal_toke
     if record is None:
         return {"post_id": body.post_id, "status": "SKIPPED"}
     return record.to_dict()
+
+
+@router.post("/posts")
+async def ingest_member_post(
+    body: PostIngestRequest,
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
+    member = member_from_authorization(authorization)
+    if not member:
+        raise HTTPException(status_code=401, detail="Sign in required")
+    if member["role"] != "USER":
+        return {"post_id": body.post_id, "status": "SKIPPED"}
+    if body.author_id and body.author_id != member["user_id"]:
+        raise HTTPException(status_code=403, detail="You can only notify for your own post")
+    payload = body.model_dump()
+    payload["author_id"] = member["user_id"]
+    container = _container(request)
+    record = await container.service.handle_post(PostSnapshot(**payload))
+    if record is None:
+        return {"post_id": body.post_id, "status": "SKIPPED"}
+    return {"post_id": record.post_id, "status": record.status.value}
 
 
 @router.get("/admin/post-notifications")

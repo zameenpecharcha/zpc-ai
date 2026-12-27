@@ -83,6 +83,7 @@ def root():
         "use_cases": ["post_notification"],
         "health": "/health",
         "ingest": "POST /api/v1/internal/posts",
+        "member_ingest": "POST /api/v1/posts",
         "history": "GET /api/v1/admin/post-notifications",
     }
 
