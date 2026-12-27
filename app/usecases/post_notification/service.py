@@ -51,22 +51,43 @@ class PostNotificationService:
     async def handle_post(self, post: PostSnapshot) -> Optional[NotificationHistory]:
         """Returns the saved history row, or None when the post is skipped or not SELL/BUY/RENT/INVEST."""
         if not self.settings.matching_enabled:
+            logger.info("Post %s ignored: matching is disabled", post.post_id)
             return None
         post = self._from_store(post)
+        logger.info(
+            "Processing post %s author=%s title=%s",
+            post.post_id,
+            post.author_id,
+            (post.title or "")[:80],
+        )
         existing = self.store.get_by_post(post.post_id)
         if existing and existing.status == NotificationStatus.NOTIFIED:
+            logger.info(
+                "Post %s already notified: recipients=%s emails_sent=%s. Mail is not sent again.",
+                post.post_id,
+                existing.recipient_count,
+                existing.emails_sent,
+            )
             return existing
         skip = self._skip_reason(post)
         if skip:
-            logger.info("post %s skipped: %s", post.post_id, skip)
+            logger.info("Post %s skipped: %s", post.post_id, skip)
             return None
 
         reading = await self.analyzer.analyze(post)
         if reading.category is None:
+            logger.info("Post %s ignored: not a SELL/BUY/RENT/INVEST post", post.post_id)
             return None
 
         city, locality, pin = self._locate(reading, post)
         place = locality if not city or city.lower() in locality.lower() else f"{locality}, {city}"
+        logger.info(
+            "Post %s classified as %s in %s source=%s",
+            post.post_id,
+            reading.category.value,
+            place or city or "(unknown place)",
+            reading.source,
+        )
         draft = draft_email(reading, post, place or city)
         record = NotificationHistory(
             post_id=post.post_id,
@@ -84,7 +105,9 @@ class PostNotificationService:
             created_at=self.clock.now(),
         )
         if not self.store.claim(record):
-            return self.store.get_by_post(post.post_id)
+            claimed_existing = self.store.get_by_post(post.post_id)
+            logger.info("Post %s is already being processed", post.post_id)
+            return claimed_existing
         claimed = self.store.get_by_post(post.post_id)
         if claimed and claimed.recipients:
             record.recipients = list(claimed.recipients)
@@ -96,6 +119,7 @@ class PostNotificationService:
             record.status = NotificationStatus.FAILED
             record.reason = "notification failed"
             self.store.save(record)
+            logger.exception("Post %s notification failed", post.post_id)
             raise
 
     def _notify(self, record, reading, post, city, locality, pin, place, draft) -> NotificationHistory:
@@ -103,6 +127,7 @@ class PostNotificationService:
             record.status = NotificationStatus.NO_MATCH
             record.reason = "no city or locality found in the post"
             self.store.save(record)
+            logger.info("Post %s no match: %s", post.post_id, record.reason)
             return record
 
         matches = select_recipients(
@@ -122,8 +147,15 @@ class PostNotificationService:
             record.status = NotificationStatus.NO_MATCH
             record.reason = f"no agents or builders found near {place or city}"
             self.store.save(record)
+            logger.info("Post %s no match: %s", post.post_id, record.reason)
             return record
 
+        logger.info(
+            "Post %s matched %s agents/builders near %s",
+            post.post_id,
+            len(matches),
+            place or city,
+        )
         title = f"New {reading.category.value.lower()} post in {place or city}"
         record.recipients = list(kept)
         for pro, distance in matches:
@@ -139,12 +171,20 @@ class PostNotificationService:
             )
             if prior and prior.email_sent:
                 recipient.email_sent = True
-            elif pro.email and (pro.email_verified or not self.settings.verified_email_only):
+            elif not pro.email:
+                logger.info("Mail skipped for %s %s: no email on the account", pro.role.value, pro.user_id)
+            elif self.settings.verified_email_only and not pro.email_verified:
+                logger.info("Mail skipped for %s %s: email is not verified", pro.role.value, pro.user_id)
+            else:
                 recipient.email_sent = self._safe(
                     lambda email=pro.email: self.notifier.send_email(
                         to_email=email, subject=draft.subject, text=draft.text, html=draft.html
                     )
                 )
+                if recipient.email_sent:
+                    logger.info("Mail delivered for %s %s", pro.role.value, pro.user_id)
+                else:
+                    logger.error("Mail failed for %s %s. See the SMTP error above.", pro.role.value, pro.user_id)
             if prior and prior.push_sent:
                 recipient.push_sent = True
             else:
@@ -157,10 +197,29 @@ class PostNotificationService:
                         category=reading.category.value,
                     )
                 )
+                if recipient.push_sent:
+                    logger.info("In-app notify sent for %s %s", pro.role.value, pro.user_id)
+                else:
+                    logger.error("In-app notify failed for %s %s", pro.role.value, pro.user_id)
             record.recipients.append(recipient)
             self.store.save(record)
         record.status = NotificationStatus.NOTIFIED
         self.store.save(record)
+        push_sent = sum(1 for item in record.recipients if item.push_sent)
+        logger.info(
+            "Post %s finished status=%s recipients=%s emails_sent=%s push_sent=%s",
+            post.post_id,
+            record.status.value,
+            record.recipient_count,
+            record.emails_sent,
+            push_sent,
+        )
+        if record.recipient_count and record.emails_sent == 0:
+            logger.error(
+                "Post %s matched %s people but sent 0 emails. Check MAIL_ENABLED, SMTP login, and verified recipient emails.",
+                post.post_id,
+                record.recipient_count,
+            )
         return record
 
     def _from_store(self, post: PostSnapshot) -> PostSnapshot:

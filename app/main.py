@@ -13,7 +13,7 @@ from app.api.routes import router
 from app.container import build_container
 from app.settings import load_settings
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("zpc.ai")
 
 
@@ -24,7 +24,21 @@ async def lifespan(app: FastAPI):
     consumer = PostEventConsumer(container.settings, container.service)
     consumer.start()
     app.state.consumer = consumer
-    logger.info("zpc-ai started")
+    settings = container.settings
+    logger.info(
+        "zpc-ai started env=%s store=%s matching=%s mail_enabled=%s smtp_configured=%s kafka_enabled=%s llm=%s",
+        settings.env,
+        settings.store,
+        settings.matching_enabled,
+        settings.mail_enabled,
+        settings.smtp_configured,
+        settings.kafka_enabled,
+        settings.llm_configured,
+    )
+    if settings.mail_enabled and not settings.smtp_configured:
+        logger.error("MAIL_ENABLED is true but SMTP is incomplete. Mail will not be sent.")
+    if not settings.mail_enabled:
+        logger.warning("MAIL_ENABLED is false. Agent and builder lead mail is off.")
     yield
     consumer.stop()
 
