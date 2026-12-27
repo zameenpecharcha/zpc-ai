@@ -4,7 +4,8 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 from app.adapters.kafka.consumer import PostEventConsumer
@@ -50,15 +51,29 @@ app.include_router(router, prefix="/api/v1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
 @app.get("/health")
-def health():
-    return {"status": "healthy", "service": "zpc-ai"}
+def health(request: Request):
+    container = getattr(request.app.state, "container", None)
+    consumer = getattr(request.app.state, "consumer", None)
+    checks = {"store": False, "kafka": True}
+    if container is not None:
+        ping = getattr(container.store, "ping", None)
+        try:
+            checks["store"] = bool(ping()) if callable(ping) else True
+        except Exception:
+            logger.exception("Health check could not reach the store")
+            checks["store"] = False
+        if container.settings.kafka_enabled:
+            checks["kafka"] = bool(consumer and consumer.alive)
+    healthy = all(checks.values())
+    payload = {"status": "healthy" if healthy else "unhealthy", "service": "zpc-ai", "checks": checks}
+    return JSONResponse(payload, status_code=200 if healthy else 503)
 
 
 @app.get("/")

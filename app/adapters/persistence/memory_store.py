@@ -13,6 +13,9 @@ class MemoryHistoryStore:
     def __init__(self) -> None:
         self.records: Dict[str, NotificationHistory] = {}
 
+    def ping(self) -> bool:
+        return True
+
     def save(self, record: NotificationHistory) -> None:
         self.records[record.post_id] = record
 
@@ -20,6 +23,8 @@ class MemoryHistoryStore:
         existing = self.records.get(record.post_id)
         if existing and existing.status in {NotificationStatus.NOTIFIED, NotificationStatus.PROCESSING}:
             return False
+        if existing and existing.recipients and not record.recipients:
+            record.recipients = list(existing.recipients)
         self.records[record.post_id] = record
         return True
 
@@ -43,9 +48,17 @@ class MemoryHistoryStore:
 
 
 class MemoryDirectory:
-    def __init__(self, professionals: Iterable[Professional] = (), auto_post_ids: Iterable[str] = ()):
+    def __init__(
+        self,
+        professionals: Iterable[Professional] = (),
+        auto_post_ids: Iterable[str] = (),
+        roles: Optional[Dict[str, str]] = None,
+    ):
         self.professionals: List[Professional] = list(professionals)
         self.auto_post_ids: Set[str] = set(auto_post_ids)
+        self.roles: Dict[str, str] = dict(roles or {})
+        for pro in self.professionals:
+            self.roles.setdefault(pro.user_id, pro.role.value)
 
     def list_professionals(self) -> List[Professional]:
         return list(self.professionals)
@@ -55,3 +68,6 @@ class MemoryDirectory:
 
     def post_record(self, post_id: str) -> Optional[PostSnapshot]:
         return None
+
+    def author_role(self, user_id: str) -> str:
+        return (self.roles.get(user_id) or "USER").upper()

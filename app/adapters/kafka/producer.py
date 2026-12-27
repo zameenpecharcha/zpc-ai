@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from app.adapters.kafka.client import kafka_client_kwargs
 from app.settings import Settings
 
 logger = logging.getLogger("zpc.ai.kafka")
@@ -26,14 +27,15 @@ class KafkaPushNotifier:
         except ImportError:
             logger.warning("kafka-python is not installed")
             return None
+        client_kwargs = kafka_client_kwargs(self._settings)
+        if not client_kwargs:
+            logger.error("Kafka producer failed to start: missing bootstrap/SASL config")
+            return None
         try:
             self._producer = KafkaProducer(
-                bootstrap_servers=[
-                    item.strip() for item in self._settings.kafka_bootstrap_servers.split(",") if item.strip()
-                ],
+                **client_kwargs,
                 value_serializer=lambda value: json.dumps(value).encode("utf-8"),
                 key_serializer=lambda key: key.encode("utf-8") if key else None,
-                security_protocol=self._settings.kafka_security_protocol,
                 client_id="zpc-ai",
             )
         except Exception:

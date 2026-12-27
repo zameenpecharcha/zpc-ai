@@ -65,6 +65,10 @@ class Settings:
     kafka_enabled: bool = False
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_security_protocol: str = "PLAINTEXT"
+    kafka_sasl_mechanism: str = "PLAIN"
+    kafka_sasl_username: Optional[str] = None
+    kafka_sasl_password: Optional[str] = None
+    kafka_ssl_cafile: Optional[str] = None
     kafka_post_events_topic: str = "post-events"
     kafka_user_events_topic: str = "user-events"
     kafka_group_id: str = "zpc-ai-requirement-matching"
@@ -94,7 +98,7 @@ class Settings:
 
 def load_settings() -> Settings:
     return Settings(
-        env=_env("ZPC_AI_ENV") or "local",
+        env=_env("ZPC_AI_ENV") or "production",
         port=_env_int("PORT", 8095),
         store=(_env("ZPC_AI_STORE") or "postgres").lower(),
         db_user=_env("DB_USER") or _env("POSTGRES_USER"),
@@ -110,7 +114,11 @@ def load_settings() -> Settings:
         verified_email_only=_env_bool("NOTIFY_VERIFIED_EMAIL_ONLY", True),
         kafka_enabled=_env_bool("KAFKA_ENABLED", False),
         kafka_bootstrap_servers=_env("KAFKA_BOOTSTRAP_SERVERS") or "localhost:9092",
-        kafka_security_protocol=_env("KAFKA_SECURITY_PROTOCOL") or "PLAINTEXT",
+        kafka_security_protocol=_env("KAFKA_SECURITY_PROTOCOL") or "SASL_SSL",
+        kafka_sasl_mechanism=_env("KAFKA_SASL_MECHANISM") or "PLAIN",
+        kafka_sasl_username=_env("KAFKA_SASL_USERNAME"),
+        kafka_sasl_password=_env("KAFKA_SASL_PASSWORD"),
+        kafka_ssl_cafile=_env("KAFKA_SSL_CAFILE"),
         kafka_post_events_topic=_env("KAFKA_POST_EVENTS_TOPIC") or "post-events",
         kafka_user_events_topic=_env("KAFKA_USER_EVENTS_TOPIC") or "user-events",
         kafka_group_id=_env("KAFKA_GROUP_ID") or "zpc-ai-requirement-matching",
