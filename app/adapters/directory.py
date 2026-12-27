@@ -85,11 +85,33 @@ class UserTableDirectory:
             status=status,
             is_anonymous=bool(row["is_anonymous"]),
             is_auto_generated=bool(row["is_auto_generated"]),
+            author_role=self.author_role(row["user_id"] or ""),
         )
 
     def is_auto_generated(self, post_id: str) -> bool:
         record = self.post_record(post_id)
         return bool(record and record.is_auto_generated)
+
+    def author_role(self, user_id: str) -> str:
+        if not user_id:
+            return ""
+        try:
+            with self._engine.connect() as conn:
+                role = conn.execute(
+                    text(
+                        """
+                        SELECT role
+                        FROM "user".users
+                        WHERE id::text = :user_id
+                          AND deleted_at IS NULL
+                        """
+                    ),
+                    {"user_id": user_id},
+                ).scalar()
+        except SQLAlchemyError:
+            logger.exception("Failed to load role for user %s", user_id)
+            return ""
+        return str(role or "").strip().upper()
 
     def _auto_generated_available(self) -> bool:
         if self._has_auto_generated is not None:

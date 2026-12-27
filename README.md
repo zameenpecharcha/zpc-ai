@@ -5,7 +5,7 @@ AI services for Zameen Pe Charcha. The first use case tells nearby agents and bu
 ## Flow
 
 1. A member publishes a post. post-service saves it and sends `POST_CREATED` on Kafka `post-events` (or call `POST /api/v1/internal/posts`).
-2. Posts that are not public, not published, anonymous, or auto-generated are skipped.
+2. Posts that are not public, not published, anonymous, auto-generated, or written by an `AGENT` / `BUILDER` are skipped. Only `USER` posts start this flow.
 3. The AI reads the post and decides the category: `SELL`, `BUY`, `RENT`, `INVEST`, or none. Posts with no category are ignored.
 4. The place is found from the post text or its location (locality and city).
 5. Agents and builders are read from `"user".users` (role `AGENT` / `BUILDER`) with their city and coordinates from `api_gateway.locations`. Everyone in the same city or within `MATCHING_RADIUS_KM` is picked, nearest first, up to `MATCHING_MAX_RECIPIENTS` (default 50). The author is never notified, and nobody gets more than `MATCHING_DAILY_LEAD_LIMIT` posts a day.
@@ -53,7 +53,12 @@ Tests: `pytest`
 
 ## Settings
 
-`MATCHING_ENABLED`, `MATCHING_MAX_RECIPIENTS` (50), `MATCHING_RADIUS_KM` (25), `MATCHING_DAILY_LEAD_LIMIT` (15), `NOTIFY_VERIFIED_EMAIL_ONLY` (true). SMTP uses the same `SMTP_*` and `FROM_EMAIL` values as `auth_service`. Kafka is off until `KAFKA_ENABLED=true`.
+`MATCHING_ENABLED`, `MATCHING_MAX_RECIPIENTS` (50), `MATCHING_RADIUS_KM` (25), `MATCHING_DAILY_LEAD_LIMIT` (15), `NOTIFY_VERIFIED_EMAIL_ONLY` (true). SMTP uses the same `SMTP_*` and `FROM_EMAIL` values as `auth_service`. Kafka is off until `KAFKA_ENABLED=true`. Production Kafka uses the same `SASL_SSL` variables as the other ZPC services. Set `ZPC_AI_ENV=production` and replace the `change-me` tokens before deploy.
+
+```
+docker build -t zpc-ai .
+docker run --env-file .env -p 8095:8095 zpc-ai
+```
 
 ## LLM
 

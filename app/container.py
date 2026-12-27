@@ -47,7 +47,8 @@ def build_container(settings: Settings | None = None, store=None, directory=None
     )
     analyzer = LlmPostAnalyzer(llm, heuristic) if settings.llm_configured else heuristic
     recorder = RecordingNotifier()
-    sinks: list = [recorder]
+    local_env = (settings.env or "").lower() in {"local", "dev", "development", "test"}
+    sinks: list = [recorder] if settings.store == "memory" or local_env else []
     if settings.smtp_configured:
         sinks.append(SmtpNotifier(SmtpMailer(settings)))
     if settings.kafka_enabled:

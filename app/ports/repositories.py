@@ -34,3 +34,6 @@ class ProfessionalDirectory(Protocol):
 
     def post_record(self, post_id: str) -> Optional[PostSnapshot]:
         ...
+
+    def author_role(self, user_id: str) -> str:
+        ...

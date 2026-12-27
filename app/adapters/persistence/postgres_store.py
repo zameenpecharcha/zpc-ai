@@ -106,6 +106,11 @@ class PostgresHistoryStore:
                 self._params(record),
             )
 
+    def ping(self) -> bool:
+        with self._engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+
     def get_by_post(self, post_id: str) -> Optional[NotificationHistory]:
         with self._engine.connect() as conn:
             row = conn.execute(

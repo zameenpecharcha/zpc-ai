@@ -20,6 +20,7 @@ class PostSnapshot:
     is_anonymous: bool = False
     is_auto_generated: bool = False
     location_label: str = ""
+    author_role: str = ""
 
     @property
     def text(self) -> str:

@@ -85,6 +85,11 @@ class PostNotificationService:
         )
         if not self.store.claim(record):
             return self.store.get_by_post(post.post_id)
+        claimed = self.store.get_by_post(post.post_id)
+        if claimed and claimed.recipients:
+            record.recipients = list(claimed.recipients)
+        elif existing and existing.recipients:
+            record.recipients = list(existing.recipients)
         try:
             return self._notify(record, reading, post, city, locality, pin, place, draft)
         except Exception:
@@ -110,14 +115,21 @@ class PostNotificationService:
             leads_today=self.store.leads_on(self.clock.now().date()),
             daily_limit=self.settings.daily_lead_limit,
         )
-        if not matches:
+        previous = {item.user_id: item for item in record.recipients}
+        kept = [item for item in record.recipients if item.email_sent or item.push_sent]
+        done = {item.user_id for item in kept}
+        if not matches and not kept:
             record.status = NotificationStatus.NO_MATCH
             record.reason = f"no agents or builders found near {place or city}"
             self.store.save(record)
             return record
 
         title = f"New {reading.category.value.lower()} post in {place or city}"
+        record.recipients = list(kept)
         for pro, distance in matches:
+            if pro.user_id in done:
+                continue
+            prior = previous.get(pro.user_id)
             recipient = Recipient(
                 user_id=pro.user_id,
                 role=pro.role.value,
@@ -125,22 +137,28 @@ class PostNotificationService:
                 email=pro.email,
                 distance_km=distance,
             )
-            if pro.email and (pro.email_verified or not self.settings.verified_email_only):
+            if prior and prior.email_sent:
+                recipient.email_sent = True
+            elif pro.email and (pro.email_verified or not self.settings.verified_email_only):
                 recipient.email_sent = self._safe(
                     lambda email=pro.email: self.notifier.send_email(
                         to_email=email, subject=draft.subject, text=draft.text, html=draft.html
                     )
                 )
-            recipient.push_sent = self._safe(
-                lambda user_id=pro.user_id: self.notifier.send_push(
-                    user_id=user_id,
-                    title=title,
-                    message=draft.push_message,
-                    post_id=post.post_id,
-                    category=reading.category.value,
+            if prior and prior.push_sent:
+                recipient.push_sent = True
+            else:
+                recipient.push_sent = self._safe(
+                    lambda user_id=pro.user_id: self.notifier.send_push(
+                        user_id=user_id,
+                        title=title,
+                        message=draft.push_message,
+                        post_id=post.post_id,
+                        category=reading.category.value,
+                    )
                 )
-            )
             record.recipients.append(recipient)
+            self.store.save(record)
         record.status = NotificationStatus.NOTIFIED
         self.store.save(record)
         return record
@@ -160,6 +178,7 @@ class PostNotificationService:
             is_anonymous=stored.is_anonymous,
             is_auto_generated=stored.is_auto_generated or post.is_auto_generated,
             location_label=post.location_label,
+            author_role=stored.author_role or post.author_role,
         )
 
     def _skip_reason(self, post: PostSnapshot) -> Optional[str]:
@@ -174,6 +193,11 @@ class PostNotificationService:
             return "anonymous"
         if post.is_auto_generated or self.directory.is_auto_generated(post.post_id):
             return "auto-generated"
+        role = (self.directory.author_role(post.author_id) or post.author_role or "").upper()
+        if not role:
+            return "unknown author"
+        if role != "USER":
+            return "author is not a member"
         return None
 
     def _locate(self, reading: PostReading, post: PostSnapshot) -> Tuple[str, str, Optional[GeoPoint]]:

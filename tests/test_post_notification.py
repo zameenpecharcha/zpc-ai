@@ -74,6 +74,16 @@ def test_post_is_processed_once(service, notifier):
     assert len(notifier.emails) == first
 
 
+def test_retry_does_not_resend_mail_already_delivered(service, store, notifier):
+    record = run(service.handle_post(post()))
+    first = len(notifier.emails)
+    record.status = NotificationStatus.FAILED
+    store.save(record)
+    retried = run(service.handle_post(post()))
+    assert retried.status == NotificationStatus.NOTIFIED
+    assert len(notifier.emails) == first
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -81,6 +91,7 @@ def test_post_is_processed_once(service, notifier):
         {"is_auto_generated": True},
         {"visibility": "PRIVATE"},
         {"is_anonymous": True},
+        {"author_id": "agent-kondapur"},
     ],
 )
 def test_skipped_posts_send_nothing_and_store_nothing(service, store, notifier, overrides):
@@ -95,8 +106,16 @@ def test_auto_generated_flag_in_database_is_respected(service, directory, notifi
 
 
 def test_author_is_never_notified(service, directory):
-    record = run(service.handle_post(post(author_id="agent-kondapur")))
-    assert "agent-kondapur" not in {item.user_id for item in record.recipients}
+    directory.roles["member-1"] = "USER"
+    record = run(service.handle_post(post(author_id="member-1")))
+    assert "member-1" not in {item.user_id for item in record.recipients}
+
+
+def test_agent_or_builder_posts_do_not_trigger(service, store, notifier):
+    assert run(service.handle_post(post(author_id="agent-kondapur"))) is None
+    assert run(service.handle_post(post(post_id="post-2", author_id="builder-kondapur"))) is None
+    assert not store.records
+    assert not notifier.emails
 
 
 def test_no_match_is_recorded_with_reason(service, store, notifier):
