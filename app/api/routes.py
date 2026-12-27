@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
@@ -10,6 +11,7 @@ from app.auth import member_from_authorization
 from app.domain.models import PostSnapshot
 
 router = APIRouter()
+logger = logging.getLogger("zpc.ai.api")
 
 
 def _container(request: Request):
@@ -55,10 +57,19 @@ async def ingest_member_post(
         raise HTTPException(status_code=403, detail="You can only notify for your own post")
     payload = body.model_dump()
     payload["author_id"] = member["user_id"]
+    logger.info("Member ingest post_id=%s user=%s", body.post_id, member["user_id"])
     container = _container(request)
     record = await container.service.handle_post(PostSnapshot(**payload))
     if record is None:
+        logger.info("Member ingest skipped post_id=%s", body.post_id)
         return {"post_id": body.post_id, "status": "SKIPPED"}
+    logger.info(
+        "Member ingest finished post_id=%s status=%s emails_sent=%s recipients=%s",
+        record.post_id,
+        record.status.value,
+        record.emails_sent,
+        record.recipient_count,
+    )
     return {"post_id": record.post_id, "status": record.status.value}
 
 

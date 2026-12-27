@@ -138,6 +138,7 @@ class PostEventConsumer:
         if not post:
             logger.warning("Skipping post event with missing id or author")
             return True
+        logger.info("Kafka %s received post_id=%s author=%s", event_type, post.post_id, post.author_id)
         try:
             asyncio.run(self._service.handle_post(post))
             return True

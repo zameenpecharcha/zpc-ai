@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.adapters.smtp import SmtpMailer
+import smtplib
+
+from app.adapters.smtp import SmtpMailer, smtp_failure_reason
 from app.settings import Settings
 
 
@@ -39,3 +41,19 @@ def test_smtp_mailer_sends_through_starttls():
 def test_smtp_mailer_skips_when_disabled():
     mailer = SmtpMailer(Settings(mail_enabled=False, smtp_server="smtp.example.com"))
     assert mailer.send(to_email="agent-1@zpc.test", subject="x", text_body="y") is False
+
+
+def test_smtp_failure_reason_explains_bad_gmail_password():
+    reason = smtp_failure_reason(
+        smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted"),
+        "smtp.gmail.com",
+        587,
+    )
+    assert "rejected SMTP login" in reason
+    assert "app password" in reason
+
+
+def test_smtp_failure_reason_explains_timeout():
+    reason = smtp_failure_reason(TimeoutError("timed out"), "smtp.gmail.com", 587)
+    assert "timed out" in reason
+    assert "smtp.gmail.com:587" in reason

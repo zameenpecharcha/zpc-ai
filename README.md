@@ -9,7 +9,7 @@ AI services for Zameen Pe Charcha. The first use case tells nearby agents and bu
 3. The AI reads the post and decides the category: `SELL`, `BUY`, `RENT`, `INVEST`, or none. Posts with no category are ignored.
 4. The place is found from the post text or its location (locality and city).
 5. Agents and builders are read from `"user".users` (role `AGENT` / `BUILDER`) with their city and coordinates from `api_gateway.locations`. Everyone in the same city or within `MATCHING_RADIUS_KM` is picked, nearest first, up to `MATCHING_MAX_RECIPIENTS` (default 50). The author is never notified, and nobody gets more than `MATCHING_DAILY_LEAD_LIMIT` posts a day.
-6. One mail is drafted for the post. It is emailed to each recipient with a verified email, and a push event goes to every recipient on Kafka `user-events`. Phone numbers, emails, and flat numbers are removed from the mail.
+6. One mail is drafted for the post. It is emailed to each recipient with a verified email, and a push event goes to every recipient on Kafka `user-events`. Phone numbers, emails, and flat numbers are removed from the mail. Logs show skip reasons, match counts, and the SMTP failure reason when mail does not send.
 7. One row is saved in `zpc_ai.post_notification_history`.
 
 ## Table
