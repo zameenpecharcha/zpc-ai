@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta, timezone
 from typing import Optional, Protocol, Tuple
 
+from app.adapters.smtp import mask_email
 from app.core.clock import Clock
 from app.core.geo import GeoPoint
 from app.domain.enums import NotificationStatus
@@ -64,6 +66,14 @@ class PostNotificationService:
         if existing and existing.status == NotificationStatus.NOTIFIED:
             logger.info(
                 "Post %s already notified: recipients=%s emails_sent=%s. Mail is not sent again.",
+                post.post_id,
+                existing.recipient_count,
+                existing.emails_sent,
+            )
+            return existing
+        if existing and existing.status == NotificationStatus.PROCESSING and self._processing_is_fresh(existing):
+            logger.info(
+                "Post %s already processing: recipients=%s emails_sent=%s. Waiting for the first run to finish.",
                 post.post_id,
                 existing.recipient_count,
                 existing.emails_sent,
@@ -156,6 +166,24 @@ class PostNotificationService:
             len(matches),
             place or city,
         )
+        for pro, distance in matches:
+            can_mail = bool(
+                pro.email
+                and (pro.email_verified or not self.settings.verified_email_only)
+                and not pro.email.endswith("@mobile.zpc.local")
+                and not pro.email.endswith("@users.zpc.local")
+            )
+            logger.info(
+                "Match post=%s role=%s user=%s city=%s km=%s email=%s verified=%s mail=%s",
+                post.post_id,
+                pro.role.value,
+                pro.user_id,
+                pro.city or "-",
+                distance if distance is not None else "-",
+                mask_email(pro.email) if pro.email else "(none)",
+                pro.email_verified,
+                "yes" if can_mail else "no",
+            )
         title = f"New {reading.category.value.lower()} post in {place or city}"
         record.recipients = list(kept)
         for pro, distance in matches:
@@ -239,6 +267,17 @@ class PostNotificationService:
             location_label=post.location_label,
             author_role=stored.author_role or post.author_role,
         )
+
+    def _processing_is_fresh(self, record: NotificationHistory) -> bool:
+        created = record.created_at
+        if created is None:
+            return True
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        now = self.clock.now()
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        return (now - created) < timedelta(minutes=10)
 
     def _skip_reason(self, post: PostSnapshot) -> Optional[str]:
         status = (post.status or "").upper()

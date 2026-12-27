@@ -74,6 +74,16 @@ def test_post_is_processed_once(service, notifier):
     assert len(notifier.emails) == first
 
 
+def test_processing_post_is_not_started_twice(service, store, notifier):
+    first = run(service.handle_post(post()))
+    first.status = NotificationStatus.PROCESSING
+    store.save(first)
+    second = run(service.handle_post(post()))
+    assert second.status == NotificationStatus.PROCESSING
+    assert second.recipient_count == first.recipient_count
+    assert len(notifier.emails) == first.emails_sent
+
+
 def test_retry_does_not_resend_mail_already_delivered(service, store, notifier):
     record = run(service.handle_post(post()))
     first = len(notifier.emails)
