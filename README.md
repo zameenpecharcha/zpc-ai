@@ -4,7 +4,7 @@ AI services for Zameen Pe Charcha. The first use case tells nearby agents and bu
 
 ## Flow
 
-1. A member publishes a post. post-service saves it and sends `POST_CREATED` on Kafka `post-events` (or call `POST /api/v1/internal/posts`).
+1. A member publishes a post. post-service saves it and sends `POST_CREATED` on Kafka `post-events`. The UI can also call `POST /api/v1/posts` with the signed-in member JWT.
 2. Posts that are not public, not published, anonymous, auto-generated, or written by an `AGENT` / `BUILDER` are skipped. Only `USER` posts start this flow.
 3. The AI reads the post and decides the category: `SELL`, `BUY`, `RENT`, `INVEST`, or none. Posts with no category are ignored.
 4. The place is found from the post text or its location (locality and city).
@@ -47,14 +47,14 @@ Tests: `pytest`
 
 | Method | Path | Auth |
 | --- | --- | --- |
-| POST | `/api/v1/posts` | Member `Authorization: Bearer`. Process a post the signed-in `USER` just created. |
-| POST | `/api/v1/internal/posts` | `X-Internal-Token`. Process a saved post. |
-| GET | `/api/v1/admin/post-notifications?limit=50` | `X-Admin-Token`. Latest history rows. |
-| GET | `/api/v1/admin/post-notifications/{post_id}` | `X-Admin-Token`. History for one post. |
+| POST | `/api/v1/posts` | Member `Authorization: Bearer`. Process a post the signed-in `USER` just created. The browser sends the current login JWT. |
+| POST | `/api/v1/internal/posts` | Optional. Enabled only when `INTERNAL_SERVICE_TOKEN` is set. |
+| GET | `/api/v1/admin/post-notifications?limit=50` | Optional. Enabled only when `ZPC_AI_ADMIN_TOKEN` is set. |
+| GET | `/api/v1/admin/post-notifications/{post_id}` | Optional. Enabled only when `ZPC_AI_ADMIN_TOKEN` is set. |
 
 ## Settings
 
-`MATCHING_ENABLED`, `MATCHING_MAX_RECIPIENTS` (50), `MATCHING_RADIUS_KM` (25), `MATCHING_DAILY_LEAD_LIMIT` (15), `NOTIFY_VERIFIED_EMAIL_ONLY` (true). SMTP uses the same `SMTP_*` and `FROM_EMAIL` values as `auth_service`. Kafka is off until `KAFKA_ENABLED=true`. Production Kafka uses the same `SASL_SSL` variables as the other ZPC services. Set `ZPC_AI_ENV=production` and replace the `change-me` tokens before deploy.
+`MATCHING_ENABLED`, `MATCHING_MAX_RECIPIENTS` (50), `MATCHING_RADIUS_KM` (25), `MATCHING_DAILY_LEAD_LIMIT` (15), `NOTIFY_VERIFIED_EMAIL_ONLY` (true). SMTP uses the same `SMTP_*` and `FROM_EMAIL` values as `auth_service`. Kafka is off until `KAFKA_ENABLED=true`. Production Kafka uses the same `SASL_SSL` variables as the other ZPC services. Set `ZPC_AI_ENV=production` before deploy. `ZPC_AI_ADMIN_TOKEN` and `INTERNAL_SERVICE_TOKEN` are optional and unused by Kafka matching or agent/builder mail.
 
 ```
 docker build -t zpc-ai .

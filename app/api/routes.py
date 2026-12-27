@@ -16,7 +16,14 @@ def _container(request: Request):
     return request.app.state.container
 
 
+def _token_configured(expected: str) -> bool:
+    value = (expected or "").strip()
+    return bool(value) and value != "change-me"
+
+
 def _require(token: Optional[str], expected: str, label: str) -> None:
+    if not _token_configured(expected):
+        raise HTTPException(status_code=404, detail="Not found")
     given = (token or "").encode("utf-8")
     want = (expected or "").encode("utf-8")
     if not given or not want or len(given) != len(want) or not hmac.compare_digest(given, want):
